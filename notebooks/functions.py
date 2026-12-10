@@ -200,19 +200,13 @@ class GlobalDLinear(nn.Module):
         context_length: int,
         prediction_length: int,
         moving_average_kernel: int = 7,
-        seasonal_limit: float = 0.9,
     ):
         super().__init__()
         if moving_average_kernel % 2 == 0:
             raise ValueError("Размер окна скользящего среднего должен быть нечётным.")
-        if not 0 < seasonal_limit < 1:
-            raise ValueError("seasonal_limit должен находиться между 0 и 1.")
-
         self.context_length = context_length
         self.prediction_length = prediction_length
         self.moving_average_kernel = moving_average_kernel
-        self.seasonal_limit = seasonal_limit
-
         self.trend_linear = nn.Linear(context_length, prediction_length)
         self.seasonal_linear = nn.Linear(context_length, prediction_length)
         nn.init.zeros_(self.seasonal_linear.bias)
@@ -229,12 +223,30 @@ class GlobalDLinear(nn.Module):
         seasonal_history = x - trend_history
 
         trend_forecast = F.softplus(self.trend_linear(trend_history))
-        seasonal_adjustment = (
-            self.seasonal_limit
-            * trend_forecast
-            * torch.tanh(self.seasonal_linear(seasonal_history))
-        )
+        seasonal_raw = self.seasonal_linear(seasonal_history)
+        seasonal_adjustment = torch.maximum(seasonal_raw, -trend_forecast)
         return trend_forecast, seasonal_adjustment
+
+
+def get_aligned_training_origins(
+    end_pos: int,
+    context_length: int,
+    prediction_length: int,
+    stride: int,
+    origin_anchor: int,
+) -> list[int]:
+    """Точки начала обучающих окон с той же фазой недели, что и validation/test."""
+    if stride < 1:
+        raise ValueError("Шаг между обучающими окнами должен быть положительным.")
+
+    first_origin = context_length + ((origin_anchor - context_length) % stride)
+    last_origin = end_pos - prediction_length
+    origins = list(range(first_origin, last_origin + 1, stride))
+
+    if not origins:
+        raise ValueError("Недостаточно данных для формирования обучающих окон.")
+
+    return origins
 
 
 def _make_dlinear_windows(
@@ -244,18 +256,22 @@ def _make_dlinear_windows(
     context_length: int,
     prediction_length: int,
     stride: int,
+    origin_anchor: int,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Обучающие окна для всех товаров. Каждое окно является отдельным примером."""
+    """Окна для всех товаров. Календарная фаза прогноза совпадает с validation/test."""
     values = panel.iloc[:end_pos].to_numpy(dtype=np.float32)
     scales = np.asarray(scales, dtype=np.float32)
 
     if end_pos < context_length + prediction_length:
         raise ValueError("Недостаточно данных для формирования обучающих окон.")
 
-    origins = list(range(context_length, end_pos - prediction_length + 1, stride))
-    last_origin = end_pos - prediction_length
-    if not origins or origins[-1] != last_origin:
-        origins.append(last_origin)
+    origins = get_aligned_training_origins(
+        end_pos=end_pos,
+        context_length=context_length,
+        prediction_length=prediction_length,
+        stride=stride,
+        origin_anchor=origin_anchor,
+    )
 
     x_parts, y_parts = [], []
     for origin in origins:
@@ -302,11 +318,18 @@ def fit_dlinear_model(
     epochs: int,
     random_seed: int = 42,
     val_origins: list[int] | None = None,
+    origin_anchor: int | None = None,
 ) -> tuple[GlobalDLinear, pd.Series, pd.DataFrame, int]:
     """Обучение общей модели; при наличии val_origins выбирается лучший epoch."""
     torch.manual_seed(random_seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(random_seed)
+
+    if origin_anchor is None:
+        if val_origins:
+            origin_anchor = val_origins[0]
+        else:
+            raise ValueError("Для обучения нужно явно передать origin_anchor.")
 
     train_part = panel.iloc[:end_pos]
     scales = train_part.abs().mean(axis=0).replace(0, 1.0)
@@ -319,6 +342,7 @@ def fit_dlinear_model(
         context_length=params["context_length"],
         prediction_length=params["prediction_length"],
         stride=params["train_stride"],
+        origin_anchor=origin_anchor,
     )
 
     generator = torch.Generator()
@@ -336,7 +360,6 @@ def fit_dlinear_model(
         context_length=params["context_length"],
         prediction_length=params["prediction_length"],
         moving_average_kernel=params["moving_average_kernel"],
-        seasonal_limit=params["seasonal_limit"],
     ).to(device)
 
     optimizer = torch.optim.AdamW(

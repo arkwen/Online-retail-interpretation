@@ -16,7 +16,6 @@ MODEL_CONFIG = {
     "context_length": 56,
     "prediction_length": HORIZON,
     "moving_average_kernel": 7,
-    "seasonal_limit": 0.9,
     "train_stride": 7,
     "batch_size": 512,
     "learning_rate": 1e-3,
