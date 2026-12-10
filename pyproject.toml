@@ -1,0 +1,18 @@
+[project]
+name = "online-retail-interpretation"
+version = "0.1.0"
+description = "Interpreting a global DLinear-style demand forecast on Online Retail"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "jupyter>=1.0",
+    "matplotlib>=3.8",
+    "numpy>=1.26,<3",
+    "openpyxl>=3.1",
+    "pandas>=2.2",
+    "torch>=2.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.15,<0.13.0"]
+build-backend = "uv_build"
