@@ -863,15 +863,17 @@ def _residual_dlinear_validation_mae(
     prediction_length: int,
     lookback_weeks: int,
     device: torch.device,
+    alpha_grid: list[float] | None = None,
 ) -> float:
-    """MAE итогового прогноза baseline + residual correction на validation."""
+    """Лучшая validation MAE по заданной сетке коэффициентов поправки."""
     model.eval()
     values = panel.to_numpy(dtype=np.float32)
     residual_values = residual_panel.to_numpy(dtype=np.float32)
     scale_array = np.asarray(scales, dtype=np.float32)
 
-    total_error = 0.0
-    total_values = 0
+    baseline_parts = []
+    correction_parts = []
+    actual_parts = []
 
     with torch.no_grad():
         for origin in origins:
@@ -887,13 +889,24 @@ def _residual_dlinear_validation_mae(
                 horizon=prediction_length,
                 lookback_weeks=lookback_weeks,
             ).T
-            forecast = np.maximum(0.0, baseline + correction)
             actual = values[origin:origin + prediction_length].T
 
-            total_error += np.abs(actual - forecast).sum()
-            total_values += actual.size
+            baseline_parts.append(baseline.ravel())
+            correction_parts.append(correction.ravel())
+            actual_parts.append(actual.ravel())
 
-    return float(total_error / max(total_values, 1))
+    baseline_all = np.concatenate(baseline_parts)
+    correction_all = np.concatenate(correction_parts)
+    actual_all = np.concatenate(actual_parts)
+    candidates = alpha_grid if alpha_grid is not None else [1.0]
+
+    scores = [
+        np.abs(
+            actual_all - np.maximum(0.0, baseline_all + float(alpha) * correction_all)
+        ).mean()
+        for alpha in candidates
+    ]
+    return float(min(scores))
 
 
 def fit_residual_dlinear(
@@ -905,6 +918,7 @@ def fit_residual_dlinear(
     epochs: int = 30,
     random_seed: int = 42,
     val_origins: list[int] | None = None,
+    alpha_grid: list[float] | None = None,
 ) -> tuple[ResidualDLinear, pd.Series, pd.DataFrame, int]:
     """Обучает DLinear на остатках baseline с нормализацией по масштабу остатков."""
     torch.manual_seed(random_seed)
@@ -993,6 +1007,7 @@ def fit_residual_dlinear(
                 prediction_length=params["prediction_length"],
                 lookback_weeks=lookback_weeks,
                 device=device,
+                alpha_grid=alpha_grid,
             )
             row["Validation MAE"] = val_mae
 
