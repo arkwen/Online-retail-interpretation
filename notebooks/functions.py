@@ -996,7 +996,7 @@ def fit_residual_dlinear(
                 lookback_weeks=lookback_weeks,
                 device=device,
             )
-            row["Validation Residual MAE"] = val_residual_mae
+            row["MAE остатков на validation"] = val_residual_mae
 
             if val_residual_mae < best_score - 1e-6:
                 best_score = val_residual_mae
