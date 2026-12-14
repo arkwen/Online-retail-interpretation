@@ -41,4 +41,4 @@ RESIDUAL_DLINEAR_CONFIG = {
     "patience": 5,
 }
 
-RESIDUAL_ALPHA_GRID = [round(x, 2) for x in np.arange(0.0, 1.51, 0.1)]
+RESIDUAL_ALPHA_GRID = [round(x / 10, 2) for x in range(-15, 16)]

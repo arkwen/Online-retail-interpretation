@@ -906,13 +906,17 @@ def fit_residual_dlinear(
     random_seed: int = 42,
     val_origins: list[int] | None = None,
 ) -> tuple[ResidualDLinear, pd.Series, pd.DataFrame, int]:
-    """Обучает DLinear на ошибках baseline; при наличии validation выбирает эпоху."""
+    """Обучает DLinear на остатках baseline с нормализацией по масштабу остатков."""
     torch.manual_seed(random_seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(random_seed)
 
-    train_part = panel.iloc[:end_pos]
-    scales = train_part.abs().mean(axis=0).replace(0, 1.0)
+    scale_start = lookback_weeks * 7
+    if end_pos <= scale_start:
+        raise ValueError("Недостаточно данных для оценки масштаба остатков.")
+
+    residual_train = residual_panel.iloc[scale_start:end_pos]
+    scales = residual_train.abs().mean(axis=0).clip(lower=1e-3)
     scale_array = scales.to_numpy(dtype=np.float32)
 
     x, y = _make_residual_dlinear_windows(
