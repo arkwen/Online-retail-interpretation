@@ -853,7 +853,7 @@ def _make_residual_dlinear_windows(
     return x_tensor, y_tensor
 
 
-def _residual_dlinear_validation_mae(
+def _residual_prediction_validation_mae(
     model: ResidualDLinear,
     panel: pd.DataFrame,
     residual_panel: pd.DataFrame,
@@ -863,17 +863,15 @@ def _residual_dlinear_validation_mae(
     prediction_length: int,
     lookback_weeks: int,
     device: torch.device,
-    alpha_grid: list[float] | None = None,
 ) -> float:
-    """Лучшая validation MAE по заданной сетке коэффициентов поправки."""
+    """MAE прогноза самих остатков на validation в нормированном масштабе."""
     model.eval()
     values = panel.to_numpy(dtype=np.float32)
     residual_values = residual_panel.to_numpy(dtype=np.float32)
     scale_array = np.asarray(scales, dtype=np.float32)
 
-    baseline_parts = []
+    target_parts = []
     correction_parts = []
-    actual_parts = []
 
     with torch.no_grad():
         for origin in origins:
@@ -881,7 +879,7 @@ def _residual_dlinear_validation_mae(
             x = torch.from_numpy(history / scale_array[:, None]).to(device)
 
             trend, seasonal = model(x)
-            correction = (trend + seasonal).cpu().numpy() * scale_array[:, None]
+            correction = (trend + seasonal).cpu().numpy()
 
             baseline = _seasonal_naive_forecast_array(
                 values=values,
@@ -890,23 +888,14 @@ def _residual_dlinear_validation_mae(
                 lookback_weeks=lookback_weeks,
             ).T
             actual = values[origin:origin + prediction_length].T
+            actual_residual = actual - baseline
 
-            baseline_parts.append(baseline.ravel())
+            target_parts.append((actual_residual / scale_array[:, None]).ravel())
             correction_parts.append(correction.ravel())
-            actual_parts.append(actual.ravel())
 
-    baseline_all = np.concatenate(baseline_parts)
+    target_all = np.concatenate(target_parts)
     correction_all = np.concatenate(correction_parts)
-    actual_all = np.concatenate(actual_parts)
-    candidates = alpha_grid if alpha_grid is not None else [1.0]
-
-    scores = [
-        np.abs(
-            actual_all - np.maximum(0.0, baseline_all + float(alpha) * correction_all)
-        ).mean()
-        for alpha in candidates
-    ]
-    return float(min(scores))
+    return float(np.abs(target_all - correction_all).mean())
 
 
 def fit_residual_dlinear(
@@ -918,7 +907,6 @@ def fit_residual_dlinear(
     epochs: int = 30,
     random_seed: int = 42,
     val_origins: list[int] | None = None,
-    alpha_grid: list[float] | None = None,
 ) -> tuple[ResidualDLinear, pd.Series, pd.DataFrame, int]:
     """Обучает DLinear на остатках baseline с нормализацией по масштабу остатков."""
     torch.manual_seed(random_seed)
@@ -997,7 +985,7 @@ def fit_residual_dlinear(
         }
 
         if val_origins:
-            val_mae = _residual_dlinear_validation_mae(
+            val_residual_mae = _residual_prediction_validation_mae(
                 model=model,
                 panel=panel,
                 residual_panel=residual_panel,
@@ -1007,12 +995,11 @@ def fit_residual_dlinear(
                 prediction_length=params["prediction_length"],
                 lookback_weeks=lookback_weeks,
                 device=device,
-                alpha_grid=alpha_grid,
             )
-            row["Validation MAE"] = val_mae
+            row["Validation Residual MAE"] = val_residual_mae
 
-            if val_mae < best_score - 1e-6:
-                best_score = val_mae
+            if val_residual_mae < best_score - 1e-6:
+                best_score = val_residual_mae
                 best_epoch = epoch
                 best_state = copy.deepcopy(model.state_dict())
                 patience_count = 0
