@@ -1,5 +1,6 @@
+"""Общие функции для ноутбуков DLinear и Residual DLinear."""
+
 import copy
-import warnings
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -9,9 +10,20 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, TensorDataset
 
-warnings.filterwarnings("ignore")
 
-SERVICE_CODES = ["POST", "DOT", "M", "BANK CHARGES", "D", "S", "AMAZONFEE", "CRUK", "B", "C2", "PADS"]
+SERVICE_CODES = {
+    "POST",
+    "DOT",
+    "M",
+    "BANK CHARGES",
+    "D",
+    "S",
+    "AMAZONFEE",
+    "CRUK",
+    "B",
+    "C2",
+    "PADS",
+}
 
 
 # 1. Подготовка данных
