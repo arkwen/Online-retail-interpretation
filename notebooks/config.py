@@ -1,5 +1,6 @@
-import numpy as np
 """Параметры эксперимента и гиперпараметры DLinear."""
+
+import numpy as np
 
 HORIZON = 14
 VALIDATION_DAYS = 28

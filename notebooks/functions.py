@@ -763,11 +763,11 @@ def get_residual_training_origins(
     lookback_weeks: int = 12,
     stride: int = 1,
 ) -> list[int]:
-    """Ежедневные обучающие окна с полным окном истории для сезонного baseline."""
+    """Окна, где каждый элемент residual-истории имеет полный lookback baseline."""
     if stride < 1:
         raise ValueError("Шаг между окнами должен быть положительным.")
 
-    first_origin = max(context_length, lookback_weeks * 7)
+    first_origin = context_length + lookback_weeks * 7
     last_origin = end_pos - prediction_length
     origins = list(range(first_origin, last_origin + 1, stride))
 
