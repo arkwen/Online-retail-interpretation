@@ -76,7 +76,7 @@ MASE позволяет сопоставлять товары разного м�
 |---|---|
 | notebooks/interpretation.ipynb | Исходный эксперимент DLinear и интерпретация компонент |
 | notebooks/residual_dlinear.ipynb | Эксперимент Residual DLinear и подбор коэффициента поправки |
-| notebooks/functions.py | Подготовка данных, baseline, обучение DLinear, метрики и графики |
+| notebooks/functions.py | Подготовка данных, baseline, DLinear, Residual DLinear, метрики и графики |
 | notebooks/config.py | Разбиение, правила отбора и параметры модели |
 | requirements.txt | Зависимости |
 | pyproject.toml | Параметры Python-проекта |
@@ -102,6 +102,7 @@ MASE позволяет сопоставлять товары разного м�
     pip install -r requirements.txt
     cd notebooks
     jupyter notebook interpretation.ipynb
+    jupyter notebook residual_dlinear.ipynb
 
 Запускайте ячейки сверху вниз. Ноутбук ожидает исходный Excel-файл по пути data/Online Retail.xlsx. Дополнительная загрузка данных не требуется.
 
